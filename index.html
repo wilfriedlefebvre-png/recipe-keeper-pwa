@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Recipe Keeper — PWA</title>
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <style>
+    :root { --bg:#0f172a; --panel:#0b1220; --border:#1f2937;
+      --text:#e5e7eb; --muted:#9ca3af; --accent:#22c55e; --warn:#f43f5e; --blue:#60a5fa; }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Helvetica,Arial;
+      background:linear-gradient(180deg,#0b1220,#0f172a 30%); color:var(--text)}
+    header{position:sticky;top:0;z-index:10;background:rgba(11,18,32,.9);backdrop-filter:blur(8px);
+      border-bottom:1px solid var(--border)}
+    .wrap{max-width:1100px;margin:0 auto;padding:14px}
+    h1{margin:6px 0;font-size:22px}
+    .grid{display:grid;grid-template-columns:360px 1fr;gap:14px}
+    @media (max-width:900px){.grid{grid-template-columns:1fr}}
+    .card{background:var(--panel);border:1px solid var(--border);border-radius:14px;
+      box-shadow:0 10px 30px rgba(0,0,0,.25);padding:14px}
+    input,textarea,select{width:100%;background:#07101d;color:var(--text);
+      border:1px solid var(--border);border-radius:12px;padding:12px}
+    textarea{min-height:100px;resize:vertical}
+    .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .muted{color:var(--muted);font-size:12px}
+    .btn{border:0;border-radius:12px;background:var(--accent);color:#04140b;font-weight:800;
+      padding:12px 14px;cursor:pointer}
+    .btn.secondary{background:#07101d;color:var(--text);border:1px solid var(--border)}
+    .btn.warn{background:var(--warn);color:#22080d}
+    .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .search{flex:1}
+
+    .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+    .item{background:#07101d;border:1px solid var(--border);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+    .thumb{width:100%;aspect-ratio:4/3;object-fit:cover;background:#050a14}
+    .meta{display:flex;justify-content:space-between;gap:8px;padding:10px}
+    .title{font-weight:800}
+    .tag{display:inline-block;margin:2px 4px 0 0;padding:4px 8px;border-radius:999px;border:1px solid var(--border);color:#93c5fd;font-size:12px}
+
+    /* Cook Mode */
+    .cook-overlay{position:fixed;inset:0;background:#000c;backdrop-filter:blur(6px);display:none;z-index:50}
+    .cook{position:absolute;inset:0;padding:20px;display:grid;grid-template-rows:auto 1fr auto;gap:12px}
+    .cook-card{background:#0b1120;border:1px solid var(--border);border-radius:18px;padding:18px;max-width:900px;margin:0 auto}
+    .cook-step{font-size:22px;line-height:1.35}
+    .cook-ctrls{display:flex;gap:8px;flex-wrap:wrap}
+    .big{font-size:18px;padding:14px 16px;border-radius:14px}
+    .step-dots{display:flex;gap:6px}
+    .dot{width:10px;height:10px;border-radius:999px;background:#233}
+    .dot.on{background:var(--blue)}
+    .timer{font-feature-settings:"tnum" 1; font-variant-numeric:tabular-nums}
+    .checklist li{list-style:none;margin:6px 0}
+    .checklist input{transform:scale(1.2);margin-right:8px}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+      <h1>🍳 Recipe Keeper</h1>
+      <div class="toolbar">
+        <input id="q" class="search" placeholder="Search recipes, tags, ingredients… ( / to focus )" />
+        <select id="sort">
+          <option value="new">Newest</option>
+          <option value="az">A → Z</option>
+          <option value="time">Fastest</option>
+          <option value="fav">Favourites</option>
+        </select>
+        <button class="btn secondary" id="exportBtn">Export</button>
+        <label class="btn secondary" style="cursor:pointer">Import
+          <input type="file" id="importFile" accept="application/json" style="display:none">
+        </label>
+        <button class="btn warn" id="clearAllBtn">Clear All</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap" style="margin-top:12px">
+    <div class="grid">
+      <section class="card">
+        <h2 style="margin:6px 0">Add / Edit Recipe</h2>
+        <div class="row2">
+          <div><label class="muted">Title</label><input id="title" placeholder="Lemon Garlic Salmon"/></div>
+          <div><label class="muted">Category</label><input id="category" placeholder="Dinner, Dessert…"/></div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div><label class="muted">Prep (min)</label><input id="prep" type="number" min="0" placeholder="10"/></div>
+          <div><label class="muted">Cook (min)</label><input id="cook" type="number" min="0" placeholder="15"/></div>
+        </div>
+        <div class="row2" style="margin-top:10px">
+          <div><label class="muted">Servings</label><input id="servings" type="number" min="1" placeholder="4"/></div>
+          <div>
+            <label class="muted">Photo</label>
+            <input id="photo" type="file" accept="image/*" capture="environment" />
+          </div>
+        </div>
+        <div style="margin-top:10px"><label class="muted">Tags (comma separated)</label><input id="tags" placeholder="quick, keto, kids"/></div>
+        <div class="row2" style="margin-top:10px">
+          <div>
+            <label class="muted">Ingredients (one per line)</label>
+            <textarea id="ingredients" placeholder="2 salmon fillets
+1 lemon
+2 cloves garlic, minced
+1 tbsp olive oil"></textarea>
+          </div>
+          <div>
+            <label class="muted">Steps (one per line)</label>
+            <textarea id="steps" placeholder="Preheat oven to 400°F (205°C)
+Mix oil, lemon, garlic
+Coat salmon and bake 12–15 min"></textarea>
+          </div>
+        </div>
+        <div style="margin-top:10px"><label class="muted">Notes</label>
+          <textarea id="notes" placeholder="Tips, substitutions, allergens…"></textarea>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:12px">
+          <button class="btn" id="saveBtn">Save</button>
+          <button class="btn secondary" id="resetBtn">Reset</button>
+          <span id="status" class="muted"></span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="toolbar">
+          <button class="btn secondary" id="addSample">Add Sample</button>
+        </div>
+        <div id="list" class="list" style="margin-top:10px"></div>
+        <div id="empty" class="muted" style="display:none;border:1px dashed var(--border);border-radius:12px;padding:18px;text-align:center">
+          No recipes yet. Add one on the left.
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Cook Mode Overlay -->
+  <div class="cook-overlay" id="cookOverlay">
+    <div class="cook">
+      <div class="cook-card" id="cookHead">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <div>
+            <div id="cookTitle" style="font-size:20px;font-weight:800"></div>
+            <div id="cookSub" class="muted"></div>
+          </div>
+          <button class="btn secondary big" id="closeCook">Close</button>
+        </div>
+      </div>
+      <div class="cook-card" id="cookBody">
+        <div class="checklist" id="cookIngr"></div>
+        <hr style="border-color:var(--border);opacity:.4"/>
+        <div class="cook-step" id="cookStep"></div>
+        <div class="step-dots" id="stepDots"></div>
+      </div>
+      <div class="cook-card" id="cookFoot">
+        <div class="cook-ctrls">
+          <button class="btn big secondary" id="prevStep">◀ Prev</button>
+          <button class="btn big" id="nextStep">Next ▶</button>
+          <button class="btn big secondary" id="startTimer">⏱ Start 1 min</button>
+          <div class="timer big" id="timer">00:00</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <template id="itemTpl">
+    <div class="item">
+      <img class="thumb" alt="thumbnail" />
+      <div class="meta">
+        <div>
+          <div class="title"></div>
+          <div class="muted small cat"></div>
+          <div class="muted small tags"></div>
+        </div>
+        <div style="text-align:right">
+          <div class="muted small time"></div>
+          <div class="muted small serv"></div>
+          <button class="btn secondary" style="margin-top:6px" data-action="cook">Cook</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;padding:10px;border-top:1px solid var(--border)">
+        <button class="btn secondary" data-action="edit">Edit</button>
+        <button class="btn warn" data-action="del">Delete</button>
+        <button class="btn secondary" data-action="dup">Duplicate</button>
+        <button class="btn secondary" data-action="fav"><span class="star">☆</span> Favourite</button>
+      </div>
+    </div>
+  </template>
+
+  <script>
+    // Register Service Worker (for offline + install)
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js'));
+    }
+
+    const StoreKey = 'recipe-keeper.v2';
+    const $  = (s, el=document)=>el.querySelector(s);
+    const $$ = (s, el=document)=>Array.from(el.querySelectorAll(s));
+
+    function uid(){ return Math.random().toString(36).slice(2)+Date.now().toString(36); }
+    function minutes(n){ return isNaN(n)?0:Number(n) }
+    function load(){ try{return JSON.parse(localStorage.getItem(StoreKey))||[]}catch{return[]} }
+    function save(d){ localStorage.setItem(StoreKey, JSON.stringify(d)) }
+
+    let recipes = load();
+    let editingId = null;
+
+    const form = {
+      title:$('#title'), category:$('#category'), prep:$('#prep'), cook:$('#cook'),
+      servings:$('#servings'), tags:$('#tags'), ingredients:$('#ingredients'),
+      steps:$('#steps'), notes:$('#notes'), photo:$('#photo')
+    };
+    const listEl=$('#list'), emptyEl=$('#empty'), qEl=$('#q'), sortEl=$('#sort'), statusEl=$('#status');
+
+    document.addEventListener('keydown',(e)=>{ if(e.key==='/' && document.activeElement!==qEl){ e.preventDefault(); qEl.focus(); } });
+    qEl.addEventListener('input', render); sortEl.addEventListener('change', render);
+
+    $('#saveBtn').addEventListener('click', onSave);
+    $('#resetBtn').addEventListener('click', resetForm);
+    $('#exportBtn').addEventListener('click', onExport);
+    $('#clearAllBtn').addEventListener('click', onClearAll);
+    $('#addSample').addEventListener('click', seedSamples);
+    $('#importFile').addEventListener('change', onImport);
+
+    async function onSave(){
+      const photoDataUrl = await readAndResize(form.photo.files?.[0]);
+      const r = collectForm(photoDataUrl);
+      if(!r.title){ flash('Title required'); form.title.focus(); return; }
+      if(editingId){
+        const i = recipes.findIndex(x=>x.id===editingId);
+        if(i>=0){ recipes[i] = {...recipes[i], ...r, id: editingId, updatedAt: Date.now()} }
+        flash('Updated');
+      } else {
+        recipes.unshift({ ...r, id: uid(), favourite:false, createdAt:Date.now(), updatedAt:Date.now() });
+        flash('Saved');
+      }
+      save(recipes); resetForm(); render();
+    }
+
+    function collectForm(photo){
+      const tags = form.tags.value.split(',').map(s=>s.trim()).filter(Boolean);
+      const ingredients = form.ingredients.value.split('\n').map(s=>s.replace(/^\d+\)\s*/, '').trim()).filter(Boolean);
+      const steps = form.steps.value.split('\n').map(s=>s.replace(/^\d+\)\s*/, '').trim()).filter(Boolean);
+      return {
+        title:form.title.value.trim(), category:form.category.value.trim(),
+        prep:minutes(form.prep.value), cook:minutes(form.cook.value),
+        servings:minutes(form.servings.value)||1, tags, ingredients, steps,
+        notes:form.notes.value.trim(), photo: photo || undefined
+      };
+    }
+
+    function resetForm(){
+      editingId=null;
+      Object.values(form).forEach(el=>{ if(el.type==='file') el.value=''; else el.value=''; });
+      statusEl.textContent='';
+    }
+
+    function onExport(){
+      const blob = new Blob([JSON.stringify(recipes,null,2)], {type:'application/json'});
+      const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='recipes.json'; a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    function onImport(e){
+      const file=e.target.files?.[0]; if(!file) return;
+      const reader=new FileReader();
+      reader.onload=()=>{ try{
+        const data=JSON.parse(reader.result);
+        if(!Array.isArray(data)) throw new Error('Invalid');
+        const map=new Map(recipes.map(r=>[r.id||r.title,r]));
+        for(const r of data){ map.set(r.id||r.title,{...r,id:r.id||uid()}); }
+        recipes=Array.from(map.values()); save(recipes); render(); flash('Imported');
+      }catch(err){ alert('Import failed: '+err.message) } };
+      reader.readAsText(file); e.target.value='';
+    }
+
+    function onClearAll(){ if(confirm('Delete ALL recipes?')){ recipes=[]; save(recipes); render(); resetForm(); } }
+
+    function seedSamples(){
+      if(!confirm('Add 3 sample recipes?')) return;
+      const now=Date.now();
+      const samples=[
+        {title:'Lemon Garlic Salmon',category:'Dinner',prep:10,cook:15,servings:2,tags:['quick','seafood'],
+         ingredients:['2 salmon fillets','1 lemon (juice + zest)','2 cloves garlic, minced','1 tbsp olive oil','salt & pepper'],
+         steps:['Preheat oven 400°F (205°C).','Mix oil, lemon, garlic.','Coat salmon, season, bake 12–15 min.'],
+         notes:'Add dill if you like.',favourite:true,createdAt:now-5e5,updatedAt:now-5e5,photo:null},
+        {title:'Overnight Oats',category:'Breakfast',prep:5,cook:0,servings:1,tags:['no-cook','healthy','kids'],
+         ingredients:['1/2 cup rolled oats','1/2 cup milk','1/4 cup yogurt','1 tsp chia','fruit + honey'],
+         steps:['Combine all in jar.','Refrigerate overnight.','Top with fruit and honey.'],
+         notes:'Use almond milk for dairy-free.',favourite:false,createdAt:now-4e5,updatedAt:now-4e5,photo:null},
+        {title:'Guacamole',category:'Snack',prep:8,cook:0,servings:4,tags:['party','vegan','keto'],
+         ingredients:['3 ripe avocados','1/4 cup red onion, minced','1 lime, juice','cilantro, chopped','salt, pepper','optional: jalapeño'],
+         steps:['Mash avocados.','Fold with remaining ingredients.','Adjust lime & salt.'],
+         notes:'Press plastic wrap on surface to prevent browning.',favourite:false,createdAt:now-3e5,updatedAt:now-3e5,photo:null},
+      ];
+      recipes=[...samples,...recipes]; save(recipes); render();
+    }
+
+    async function readAndResize(file){
+      if(!file) return null;
+      const img = await new Promise((res,rej)=>{
+        const fr=new FileReader();
+        fr.onload=()=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=rej; im.src=fr.result; };
+        fr.readAsDataURL(file);
+      });
+      const maxW=1280,maxH=1280; let {width:w,height:h}=img;
+      const r=Math.min(maxW/w, maxH/h, 1);
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.round(w*r); canvas.height=Math.round(h*r);
+      const ctx=canvas.getContext('2d'); ctx.drawImage(img,0,0,canvas.width,canvas.height);
+      return canvas.toDataURL('image/jpeg', 0.8);
+    }
+
+    function render(){
+      const q=qEl.value.toLowerCase().trim();
+      let data=recipes.slice();
+      if(q){
+        data = data.filter(r =>
+          r.title.toLowerCase().includes(q) ||
+          r.category?.toLowerCase().includes(q) ||
+          (r.tags||[]).some(t=>t.toLowerCase().includes(q)) ||
+          (r.ingredients||[]).some(i=>i.toLowerCase().includes(q))
+        );
+      }
+      const sort=sortEl.value;
+      if(sort==='az') data.sort((a,b)=>a.title.localeCompare(b.title));
+      else if(sort==='time') data.sort((a,b)=>(a.prep+a.cook)-(b.prep+b.cook));
+      else if(sort==='fav') data.sort((a,b)=>Number(b.favourite)-Number(a.favourite));
+      else data.sort((a,b)=>(b.updatedAt||b.createdAt)-(a.updatedAt||a.createdAt));
+
+      listEl.innerHTML='';
+      if(!data.length){ listEl.style.display='none'; emptyEl.style.display='block'; return; }
+      listEl.style.display='grid'; emptyEl.style.display='none';
+
+      for(const r of data){
+        const node = $('#itemTpl').content.firstElementChild.cloneNode(true);
+        const img = node.querySelector('.thumb');
+        img.src = r.photo || placeholderFor(r.title);
+        img.onerror = ()=>{ img.src = placeholderFor(r.title); };
+        node.querySelector('.title').textContent = r.title;
+        node.querySelector('.cat').textContent = r.category || 'Uncategorized';
+        node.querySelector('.tags').innerHTML = (r.tags||[]).map(t=>`<span class="tag">#${escapeHtml(t)}</span>`).join('');
+        node.querySelector('.time').textContent = (r.prep+r.cook? (r.prep+r.cook)+' min' : '');
+        node.querySelector('.serv').textContent = r.servings? r.servings+' servings' : '';
+
+        node.querySelector('[data-action="edit"]').addEventListener('click',()=>editRecipe(r.id));
+        node.querySelector('[data-action="del"]').addEventListener('click',()=>deleteRecipe(r.id));
+        node.querySelector('[data-action="dup"]').addEventListener('click',()=>duplicateRecipe(r.id));
+        const favBtn=node.querySelector('[data-action="fav"]');
+        favBtn.innerHTML = r.favourite? '<span class="star">★</span> Favourited' : '<span class="star">☆</span> Favourite';
+        favBtn.addEventListener('click',()=>toggleFav(r.id));
+        node.querySelector('[data-action="cook"]').addEventListener('click',()=>openCook(r.id));
+        listEl.appendChild(node);
+      }
+    }
+
+    function editRecipe(id){
+      const r=recipes.find(x=>x.id===id); if(!r) return;
+      editingId=id;
+      form.title.value=r.title||''; form.category.value=r.category||'';
+      form.prep.value=r.prep||''; form.cook.value=r.cook||'';
+      form.servings.value=r.servings||''; form.tags.value=(r.tags||[]).join(', ');
+      form.ingredients.value=(r.ingredients||[]).join('\n');
+      form.steps.value=(r.steps||[]).join('\n'); form.notes.value=r.notes||'';
+      window.scrollTo({top:0,behavior:'smooth'});
+    }
+    function deleteRecipe(id){ if(!confirm('Delete this recipe?')) return;
+      recipes=recipes.filter(r=>r.id!==id); save(recipes); render(); }
+    function duplicateRecipe(id){
+      const r=recipes.find(x=>x.id===id); if(!r) return;
+      const copy={...r,id:uid(),title:r.title+' (copy)',favourite:false,createdAt:Date.now(),updatedAt:Date.now()};
+      recipes.unshift(copy); save(recipes); render();
+    }
+    function toggleFav(id){
+      const r=recipes.find(x=>x.id===id); if(!r) return;
+      r.favourite=!r.favourite; r.updatedAt=Date.now(); save(recipes); render();
+    }
+
+    function placeholderFor(title='R'){
+      const letter=encodeURIComponent((title||'R').slice(0,1).toUpperCase());
+      return `https://dummyimage.com/640x480/07101d/93c5fd&text=${letter}`;
+    }
+    function escapeHtml(s=''){ return s.replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c])); }
+
+    // --- Cook Mode ---
+    const overlay=$('#cookOverlay'); const cookTitle=$('#cookTitle');
+    const cookSub=$('#cookSub'); const cookIngr=$('#cookIngr');
+    const cookStep=$('#cookStep'); const stepDots=$('#stepDots');
+    let cookIdx=0; let cookRecipe=null; let timerId=null; let tLeft=0;
+
+    $('#closeCook').addEventListener('click', closeCook);
+    $('#prevStep').addEventListener('click', ()=>setStep(cookIdx-1));
+    $('#nextStep').addEventListener('click', ()=>setStep(cookIdx+1));
+    $('#startTimer').addEventListener('click', ()=>startTimer(60));
+
+    function openCook(id){
+      cookRecipe = recipes.find(r=>r.id===id); if(!cookRecipe) return;
+      overlay.style.display='block'; document.documentElement.style.overflow='hidden';
+      cookTitle.textContent=cookRecipe.title;
+      cookSub.textContent=`${(cookRecipe.prep+cookRecipe.cook)||0} min • ${cookRecipe.servings||1} servings`;
+      cookIngr.innerHTML = '<h3 class="muted">Ingredients</h3>' +
+        (cookRecipe.ingredients||[]).map((i,ix)=>`<li><label><input type="checkbox" data-idx="${ix}"> ${escapeHtml(i)}</label></li>`).join('');
+      cookIdx=0; renderDots(); setStep(0);
+    }
+    function closeCook(){ overlay.style.display='none'; document.documentElement.style.overflow=''; stopTimer(); }
+    function renderDots(){
+      stepDots.innerHTML=''; const n=(cookRecipe?.steps||[]).length;
+      for(let i=0;i<n;i++){ const d=document.createElement('div'); d.className='dot'+(i===cookIdx?' on':''); stepDots.appendChild(d); }
+    }
+    function setStep(i){
+      const steps=cookRecipe?.steps||[]; if(!steps.length) return;
+      cookIdx=Math.max(0, Math.min(steps.length-1, i));
+      cookStep.textContent = steps[cookIdx]; renderDots();
+    }
+    function startTimer(secs){
+      stopTimer(); tLeft=secs; const timerEl=$('#timer'); timerEl.textContent=fmt(tLeft);
+      timerId=setInterval(()=>{ tLeft--; timerEl.textContent=fmt(Math.max(0,tLeft));
+        if(tLeft<=0){ stopTimer(); navigator.vibrate?.(200); } },1000);
+    }
+    function stopTimer(){ if(timerId){ clearInterval(timerId); timerId=null; } }
+    function fmt(s){ const m=Math.floor(s/60).toString().padStart(2,'0'); const ss=(s%60).toString().padStart(2,'0'); return `${m}:${ss}` }
+
+    function flash(msg){ statusEl.textContent=msg; setTimeout(()=>statusEl.textContent='',1500); }
+
+    render();
+  </script>
+</body>
+</html>
